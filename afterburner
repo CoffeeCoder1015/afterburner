@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_NAME="Afterburner"
+
+need_sudo() {
+  if [[ "${EUID}" -ne 0 ]]; then
+    exec sudo "$0" "$@"
+  fi
+}
+
+status() {
+  echo "=== ${APP_NAME} status ==="
+  echo
+
+  echo "System target:"
+  echo "  default:        $(systemctl get-default 2>/dev/null || echo unknown)"
+  echo "  graphical:      $(systemctl is-active graphical.target 2>/dev/null || true)"
+  echo "  multi-user:     $(systemctl is-active multi-user.target 2>/dev/null || true)"
+  echo "  display mgr:    $(systemctl is-active display-manager.service 2>/dev/null || true)"
+  echo
+
+  echo "Memory:"
+  free -h
+  echo
+
+  echo "Top memory users:"
+  ps -eo pid,comm,%mem,%cpu --sort=-%mem | head -15
+}
+
+headless() {
+  need_sudo "$@"
+
+  echo "🔥 ${APP_NAME}: boost mode."
+  echo "Stopping desktop services for this boot..."
+  echo
+
+  systemctl isolate multi-user.target
+
+  echo
+  echo "Headless mode active."
+  echo
+  free -h
+}
+
+desktop() {
+  need_sudo "$@"
+
+  echo "🛬 ${APP_NAME}: cruise mode."
+  echo "Starting desktop services for this boot..."
+  echo
+
+  systemctl isolate graphical.target
+
+  echo
+  echo "Desktop mode active."
+  echo
+  free -h
+}
+
+usage() {
+  cat <<EOF
+${APP_NAME} — Jetson desktop/headless mode switcher
+
+Usage:
+  afterburner status
+  afterburner headless
+  afterburner desktop
+
+Aliases:
+  afterburner boost    Same as headless
+  afterburner cruise   Same as desktop
+
+Notes:
+  headless = stop GUI for this boot to reclaim RAM/overhead
+  desktop  = bring GUI back for this boot
+  This does not change boot defaults.
+EOF
+}
+
+cmd="${1:-help}"
+
+case "${cmd}" in
+  status)
+    status
+    ;;
+
+  headless|boost)
+    headless "$@"
+    ;;
+
+  desktop|cruise)
+    desktop "$@"
+    ;;
+
+  help|-h|--help)
+    usage
+    ;;
+
+  *)
+    echo "Unknown command: ${cmd}"
+    echo
+    usage
+    exit 1
+    ;;
+esac
